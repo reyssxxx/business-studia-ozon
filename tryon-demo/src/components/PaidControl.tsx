@@ -52,6 +52,7 @@ export default function PaidControl() {
               {busy ? "…" : "Включить"}
             </button>
           </div>
+          {p.expired && !err && <div className="mt-1 text-[12px] text-[#c0392b]">Доступ истёк, введите пароль снова. Пока работает бесплатная нейросеть.</div>}
           {err && <div className="mt-1 text-[12px] text-[#c0392b]">{err}</div>}
           <div className="mt-1 text-[12px] text-mute">Пароль включает Gemini: образ целиком одним фото, лучшее качество. Без него работает бесплатная нейросеть.</div>
         </div>

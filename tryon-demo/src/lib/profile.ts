@@ -6,7 +6,7 @@ import { byId, type Style, type Tone } from "../data/catalog";
 import type { Owned } from "../data/personas";
 import type { Ev } from "./analytics";
 
-export const STYLES: Style[] = ["formal", "smart", "casual", "street", "sport"];
+export const STYLES: Style[] = ["formal", "smart", "minimal", "preppy", "casual", "street", "sport", "outdoor", "romantic"];
 export type StyleShares = Record<Style, number>;
 export type ToneShares = Record<Tone, number>;
 
@@ -29,9 +29,9 @@ const WEIGHTS = { photo: 0.4, purchases: 0.4, session: 0.2 };
 /** Через сколько дней вес покупки уменьшается вдвое */
 const HALF_LIFE_DAYS = 90;
 
-export const STYLE_NAME: Record<Style, string> = { formal: "деловой", smart: "смарт-кэжуал", casual: "кэжуал", street: "уличный", sport: "спортивный" };
+export const STYLE_NAME: Record<Style, string> = { formal: "деловой", smart: "смарт-кэжуал", minimal: "минимализм", preppy: "преппи", casual: "повседневный", street: "уличный", sport: "спортивный", outdoor: "городской аутдор", romantic: "романтичный" };
 
-const zeroStyles = (): StyleShares => ({ formal: 0, smart: 0, casual: 0, street: 0, sport: 0 });
+const zeroStyles = (): StyleShares => Object.fromEntries(STYLES.map((x) => [x, 0])) as StyleShares;
 const zeroTones = (): ToneShares => ({ neutral: 0, earth: 0, accent: 0 });
 
 function norm<T extends string>(o: Record<T, number>): Record<T, number> {
@@ -113,7 +113,7 @@ export function buildProfile({ photo, wardrobe, events, override }: ProfileInput
   const manual = !!override;
   if (override) styles = norm({ ...override });
 
-  const main = STYLES.reduce((best, s) => (styles[s] > styles[best] ? s : best), STYLES[2]);
+  const main = STYLES.reduce((best, s) => (styles[s] > styles[best] ? s : best), "casual" as Style);
   return {
     styles,
     tones,
@@ -145,11 +145,23 @@ export function sourcesText(p: Profile): string {
 }
 const plural = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? "вещь" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "вещи" : "вещей");
 
-/** Шкала формальности: деловой ... спорт. Для «Что-то новое» ищем стиль на расстоянии. */
-export const FORMALITY: Style[] = ["formal", "smart", "casual", "street", "sport"];
-export const distance = (a: Style, b: Style) => Math.abs(FORMALITY.indexOf(a) - FORMALITY.indexOf(b));
+/** Смежность стилей 0..1: какие стили человеку «почти как свои». Значения подобраны вручную, это гипотеза для проверки пилотом. */
+const NEAR: [Style, Style, number][] = [
+  ["formal", "smart", 0.6], ["formal", "minimal", 0.4], ["formal", "preppy", 0.4],
+  ["smart", "minimal", 0.6], ["smart", "preppy", 0.6], ["smart", "casual", 0.5], ["smart", "romantic", 0.3],
+  ["minimal", "casual", 0.4], ["minimal", "preppy", 0.4], ["minimal", "romantic", 0.3],
+  ["preppy", "casual", 0.4], ["casual", "street", 0.5], ["casual", "outdoor", 0.4], ["casual", "sport", 0.3], ["casual", "romantic", 0.3],
+  ["street", "sport", 0.6], ["street", "outdoor", 0.5], ["sport", "outdoor", 0.5],
+];
+export function affinity(a: Style, b: Style): number {
+  if (a === b) return 1;
+  return NEAR.find(([x, y]) => (x === a && y === b) || (x === b && y === a))?.[2] ?? 0;
+}
 
-/** Насколько вещь в стиле человека: максимум доли профиля по стилям вещи, 0..1 */
+/** Доля стиля в профиле с учётом смежных: человеку в «смарт» немного «свои» и минимализм с преппи */
+export const effectiveShare = (s: Style, p: Profile) => Math.max(...STYLES.map((t) => p.styles[t] * affinity(s, t)));
+
+/** Насколько вещь в стиле человека: лучшая эффективная доля по стилям вещи, 0..1 */
 export function closeness(styles: Style[], p: Profile): number {
-  return Math.max(...styles.map((s) => p.styles[s]));
+  return Math.max(...styles.map((s) => effectiveShare(s, p)));
 }

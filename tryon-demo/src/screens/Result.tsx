@@ -6,7 +6,7 @@ import { LOOK_SKIP_LIMIT, useStore } from "../store";
 import { BottomBar, Button, cardPrice, Header, Icon, rub, Sparkle } from "../components/ui";
 import { BeforeAfter, Generating } from "../components/TryOnView";
 import TryOnSheet from "../components/TryOnSheet";
-import { LookItems, LookReasons, LookSwitcher, ModeSwitch, ProfileChip, lookPrice, sizeOf, useLooks } from "../components/LookEditor";
+import { LookItems, LookReasons, LookSwitcher, ModeSwitch, lookPrice, sizeOf, useLooks } from "../components/LookEditor";
 import { visualItem } from "../lib/stylist";
 import { recommendSize } from "../lib/size";
 import { fallback, tryOn, TryOnError } from "../lib/tryon";
@@ -16,6 +16,14 @@ import { usePaid } from "../lib/paid";
 
 type State = { k: "loading" } | { k: "done"; source: string; gmode?: "free" | "paid" } | { k: "error"; err: TryOnError };
 type LookState = { k: "idle" } | { k: "loading" } | { k: "ready"; image: string; preview: boolean; degraded?: string; gmode?: "free" | "paid" } | { k: "error" };
+
+const DOWNGRADE_NOTE: Record<string, string> = {
+  paid_failed: "Gemini сейчас недоступен, сделали бесплатной нейросетью",
+  budget: "Суточный бюджет платных генераций исчерпан, сделали бесплатной нейросетью",
+  rate: "Слишком много платных запросов за час, сделали бесплатной нейросетью",
+  no_token: "Доступ к платному режиму закончился, сделали бесплатной нейросетью",
+  paid_disabled: "Платный режим выключен на сервере, сделали бесплатной нейросетью",
+};
 
 /** Через сколько секунд на экране результата считаем, что покупателю интересно (политика «по интересу») */
 const INTENT_DWELL_MS = 4000;
@@ -36,6 +44,7 @@ export default function Result({ id }: { id: string }) {
     tryOn({ person: person.image, item, timeoutMs: settings.timeoutSec * 1000, accessCode: settings.accessCode, mode: person.mode, cacheable: person.mode === "avatar" && !settings.liveGen })
       .then((r) => {
         setResult(id, r.image);
+        if (r.downgraded) showToast(DOWNGRADE_NOTE[r.downgraded]);
         setSt({ k: "done", source: r.source, gmode: r.gmode });
       })
       .catch((e: TryOnError) => {
@@ -103,6 +112,7 @@ export default function Result({ id }: { id: string }) {
       .then((r) => {
         if (!alive) return;
         setGenSig(sig);
+        if (r.downgraded) showToast(DOWNGRADE_NOTE[r.downgraded]);
         setLook({ k: "ready", image: r.image, preview: baseIsMock || r.source === "mock", gmode: r.gmode });
         if (r.source !== "cache") track({ type: "look_ready", item: id });
         shown.current = true;
@@ -291,8 +301,7 @@ export default function Result({ id }: { id: string }) {
             {slide === 1 && current && (
               <>
                 <ModeSwitch />
-                <ProfileChip />
-                <LookSwitcher looks={looks} idx={lookIdx} onSelect={setLookIdx} />
+                        <LookSwitcher looks={looks} idx={lookIdx} onSelect={setLookIdx} />
                 {look.k === "ready" ? (
                   <div className="fade">
                   <BeforeAfter before={person.image} after={look.image} label={look.degraded ? "Основная вещь" : "Образ на вас"} preview={look.preview} />
@@ -415,9 +424,10 @@ export default function Result({ id }: { id: string }) {
 
 /** Чем сделано фото: платный режим нельзя включить и забыть */
 function ModelBadge({ paid }: { paid: boolean }) {
+  if (!paid) return null; // про бесплатную нейросеть покупателю не пишем
   return (
     <div className="mt-2 flex justify-center">
-      <span className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${paid ? "bg-[#fff1d6] text-[#8a5a00]" : "bg-bg2 text-mute"}`}>{paid ? "Gemini · платно" : "Бесплатная нейросеть"}</span>
+      <span className="rounded-full bg-[#fff1d6] px-2.5 py-1 text-[12px] font-semibold text-[#8a5a00]">Gemini · платно</span>
     </div>
   );
 }

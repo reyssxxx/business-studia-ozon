@@ -6,8 +6,7 @@ import { addableSlots, alternatives, buildLooks, currentSeason, editLook, type L
 import { recommendSize } from "../lib/size";
 import { cardPrice, Icon, rub, Sheet, Sparkle } from "./ui";
 import { track, useEvents } from "../lib/analytics";
-import { buildProfile, sourcesText, STYLES, topStyles, type Profile } from "../lib/profile";
-import { STYLE_LABEL, type Style } from "../data/catalog";
+import { buildProfile } from "../lib/profile";
 
 /** Контекст стилиста: фигура, гардероб, профиль стиля и режим («Для вас» / «Что-то новое») */
 export function useStylistCtx(): StylistCtx {
@@ -185,7 +184,6 @@ export function LookItems({ look, ctx, onChange, visualId }: { look: Look; ctx: 
           title={picker.mode === "swap" ? `Заменить: ${SLOT_LABEL[picker.slot].toLowerCase()}` : `Добавить: ${SLOT_LABEL[picker.slot].toLowerCase()}`}
           items={alternatives(look, picker.slot, ctx)}
           ctx={ctx}
-          look={look}
           onPick={(it) => {
             onChange(picker.slot, it);
             setPicker(null);
@@ -197,10 +195,9 @@ export function LookItems({ look, ctx, onChange, visualId }: { look: Look; ctx: 
   );
 }
 
-function PickerSheet({ title, items, ctx, look, onPick, onClose }: { title: string; items: Item[]; ctx: StylistCtx; look: Look; onPick: (it: Item) => void; onClose: () => void }) {
+function PickerSheet({ title, items, ctx, onPick, onClose }: { title: string; items: Item[]; ctx: StylistCtx; onPick: (it: Item) => void; onClose: () => void }) {
   const owned = items.filter((i) => ctx.owned.has(i.id));
   const fresh = items.filter((i) => !ctx.owned.has(i.id));
-  const styleOk = (i: Item) => i.styles.includes(look.style);
   const Row = ({ it }: { it: Item }) => (
     <button onClick={() => onPick(it)} className="flex w-full items-center gap-3 rounded-2xl border border-line p-2 text-left active:bg-bg2">
       <div className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-bg2">
@@ -211,7 +208,6 @@ function PickerSheet({ title, items, ctx, look, onPick, onClose }: { title: stri
         <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-mute">
           <span className="inline-block h-3 w-3 rounded-full border border-line" style={{ background: it.hex }} />
           {it.color}
-          {!styleOk(it) && <span className="rounded bg-[#fff6e0] px-1 text-[#7a5600]">другой стиль</span>}
         </div>
         <div className="text-[13px]">{ctx.owned.has(it.id) ? <span className="font-semibold text-green">✓ Есть у вас</span> : <span className="font-bold text-green">{rub(cardPrice(it.price))}</span>}</div>
       </div>
@@ -260,60 +256,5 @@ export function ModeSwitch() {
         </span>
       </button>
     </div>
-  );
-}
-
-/** Плашка «Ваш стиль»: показывает профиль и открывает ползунки, чтобы поправить */
-export function ProfileChip() {
-  const { styleOverride, setStyleOverride } = useStore();
-  const ctx = useStylistCtx();
-  const [open, setOpen] = useState(false);
-  const p = ctx.profile;
-  if (!p) return null;
-  return (
-    <>
-      <button onClick={() => setOpen(true)} className="mb-2 flex w-full items-center gap-2 rounded-xl border border-line px-3 py-2 text-left">
-        <span className="text-ai">
-          <Sparkle size={14} />
-        </span>
-        <span className="min-w-0 flex-1 text-[13px] leading-tight">
-          <span className="block truncate font-semibold">Ваш стиль: {topStyles(p)}</span>
-          <span className="block truncate text-mute">{sourcesText(p)}</span>
-        </span>
-        <span className="text-[13px] font-medium text-blue">Изменить</span>
-      </button>
-      {open && <ProfileSheet profile={p} onClose={() => setOpen(false)} onSave={(v) => { setStyleOverride(v); setOpen(false); }} onReset={styleOverride ? () => { setStyleOverride(null); setOpen(false); } : undefined} />}
-    </>
-  );
-}
-
-function ProfileSheet({ profile, onClose, onSave, onReset }: { profile: Profile; onClose: () => void; onSave: (v: Record<Style, number>) => void; onReset?: () => void }) {
-  const [v, setV] = useState<Record<Style, number>>(() => Object.fromEntries(STYLES.map((s) => [s, Math.round(profile.styles[s] * 100)])) as Record<Style, number>);
-  const sum = STYLES.reduce((a, s) => a + v[s], 0) || 1;
-  return (
-    <Sheet title="Ваш стиль" onClose={onClose}>
-      <div className="px-4 pb-2">
-        <div className="text-[13px] leading-snug text-mute">Мы определили стиль по фото, покупкам и вашим действиям. Если не угадали, поправьте: образы подстроятся.</div>
-        <div className="mt-3 space-y-3">
-          {STYLES.map((s) => (
-            <label key={s} className="block">
-              <div className="flex justify-between text-[14px]">
-                <span>{STYLE_LABEL[s]}</span>
-                <span className="font-semibold">{Math.round((v[s] / sum) * 100)}%</span>
-              </div>
-              <input type="range" min={0} max={100} value={v[s]} onChange={(e) => setV({ ...v, [s]: Number(e.target.value) })} className="mt-1 w-full accent-[#005bff]" />
-            </label>
-          ))}
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button onClick={() => onSave(v)} className="h-11 rounded-xl bg-blue text-[15px] font-semibold text-white">
-            Сохранить
-          </button>
-          <button onClick={onReset ?? onClose} className="h-11 rounded-xl bg-bg2 text-[15px] font-semibold text-ink">
-            {onReset ? "Вернуть авто" : "Отмена"}
-          </button>
-        </div>
-      </div>
-    </Sheet>
   );
 }

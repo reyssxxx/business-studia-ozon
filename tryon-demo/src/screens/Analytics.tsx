@@ -4,13 +4,16 @@ import { PERSONAS } from "../data/personas";
 import { computeMetrics, resetEvents, useEvents } from "../lib/analytics";
 import { rub } from "../components/ui";
 import PaidControl from "../components/PaidControl";
+import { buildProfile, sourcesText, STYLES } from "../lib/profile";
+import { STYLE_LABEL } from "../data/catalog";
 
 const pct = (x: number) => `${(x * 100).toFixed(x > 0 && x < 0.1 ? 1 : 0)}%`;
 
 export default function Analytics() {
   const ev = useEvents();
   const m = computeMetrics(ev);
-  const { settings, setSettings, setPerson, showToast, lookOff, setLookOff, lookSkips, persona, setPersona } = useStore();
+  const { settings, setSettings, setPerson, showToast, lookOff, setLookOff, lookSkips, persona, setPersona, wardrobe, person } = useStore();
+  const profile = buildProfile({ photo: person?.style, wardrobe, events: ev });
   const uplift = m.convNoTryon > 0 ? m.convTryon / m.convNoTryon - 1 : null;
   const cards = [
     { label: "Пользуются примеркой", sub: "доля просмотров карточки с примеркой", value: m.views ? pct(m.tryonShare) : "–", ok: m.tryonShare >= 0.05, threshold: "≥5%", base: "15%", color: "text-green" },
@@ -119,6 +122,23 @@ export default function Analytics() {
         <summary className="cursor-pointer font-semibold text-ink2">Настройки демо</summary>
         <div className="mt-4">
           <PaidControl />
+          <div className="mb-4 rounded-xl bg-white p-3">
+            <div className="font-semibold text-ink">Профиль стиля (внутренний)</div>
+            <div className="text-[12px] text-mute">Покупателю не показывается: {sourcesText(profile)}</div>
+            <div className="mt-2 space-y-1">
+              {STYLES.map((s) => ({ s, v: profile.styles[s] }))
+                .sort((a, b) => b.v - a.v)
+                .map(({ s, v }) => (
+                  <div key={s} className="flex items-center gap-2 text-[12px]">
+                    <span className="w-28 shrink-0 text-ink2">{STYLE_LABEL[s]}</span>
+                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-bg2">
+                      <span className="block h-full rounded-full bg-blue" style={{ width: `${Math.round(v * 100)}%` }} />
+                    </span>
+                    <span className="w-8 text-right text-mute">{Math.round(v * 100)}%</span>
+                  </div>
+                ))}
+            </div>
+          </div>
         </div>
         <div className="mt-4">
           <span className="text-mute">Покупатель (история заказов)</span>

@@ -4,7 +4,7 @@
 //   1. Сезон: у всех вещей должен быть общий сезон. Пуховик (зима) и шорты (лето) не встретятся.
 //   2. Фигура: женские вещи не предлагаем к мужской фигуре и наоборот.
 //   3. Цвет: не больше одного яркого акцента на образ. Нейтральные цвета сочетаются со всем.
-//   4. Стиль: все вещи образа поддерживают его стиль (деловой, смарт-кэжуал, на каждый день, уличный, спорт).
+//   4. Стиль: все вещи образа поддерживают его стиль (девять стилей, см. catalog.ts).
 //      Деловое не сочетается с совсем расслабленным (пиджак и шорты, оксфорды и джоггеры).
 //   5. Слоты: в образе по одной вещи на место (верх, низ, обувь...), платье заменяет верх и низ.
 //
@@ -15,10 +15,11 @@
 // Персонализация (если у покупателя есть профиль стиля, см. profile.ts). Правила выше не меняются,
 // профиль только переставляет приоритеты внутри разрешённого:
 //   «Для вас»        вещи в стиле человека, его цвета и привычная цена идут первыми;
-//   «Что-то новое»   стиль на 2 шага по шкале формальности от главного. Последнее обязательное место
-//                    (обычно обувь) остаётся знакомым якорем, остальные места берут непривычное.
-import { BOUGHT_TOGETHER, ITEMS, SEASON_LABEL, STYLE_LABEL, byId, type Item, type Season, type Slot, type Style } from "../data/catalog";
-import { STYLE_NAME, closeness, distance, type Profile } from "./profile";
+//   «Что-то новое»   любой стиль, кроме двух главных стилей человека (в рамках тех, что умеет вещь). Последнее
+//                    обязательное место (обычно обувь) остаётся знакомым якорем, остальные берут непривычное.
+// Названия стилей покупателю не показываются: образы называются «Образ 1, 2, 3».
+import { BOUGHT_TOGETHER, ITEMS, SEASON_LABEL, byId, type Item, type Season, type Slot, type Style } from "../data/catalog";
+import { STYLES, closeness, effectiveShare, type Profile } from "./profile";
 
 export type LookMode = "for-you" | "new";
 
@@ -154,18 +155,17 @@ function describe(items: LookItem[], ctx: StylistCtx, style?: Style, mode: LookM
   const reasons: string[] = [];
   const p = ctx.profile;
   if (p && style) {
+    // названия стилей покупателю не показываем: только то, что понятно без них
     const known = p.sources.photo || p.sources.purchases > 0 || p.sources.session || p.sources.manual;
     if (mode === "new" && !known) {
-      reasons.push("Пока мало данных о вас: показываем разные стили");
+      reasons.push("Пока мало данных о вас: показываем разные образы");
     } else if (mode === "new") {
-      reasons.push(`Новое для вас: ${STYLE_NAME[style]}`);
+      reasons.push("Необычное сочетание для вас");
       // «знакомое» пишем, только если вещь правда привычна: есть в гардеробе или близка к стилю человека
       const a = anchor ? items.find((x) => x.item.id === anchor) : undefined;
       if (a && (a.owned || closeness(a.item.styles, p) >= 0.25)) reasons.push(`Знакомое: ${a.item.title.split(" ")[0].toLowerCase()}`);
-    } else if (style === p.main) {
-      reasons.push(`Ваш стиль: ${STYLE_NAME[style]}`);
     } else {
-      reasons.push(`Близко вам: ${STYLE_NAME[style]}`);
+      reasons.push("Подобрано под вас");
     }
   }
   reasons.push(seasons.length === 3 ? "Всесезонный" : seasons.map((s) => SEASON_LABEL[s]).join(" и "));
@@ -184,7 +184,7 @@ function finish(style: Style, mainId: string, items: LookItem[], ctx: StylistCtx
   return {
     id: `${mode}:${mainId}:${style}:${items.map((x) => x.item.id).join("+")}`,
     style,
-    title: STYLE_LABEL[style],
+    title: "Образ",
     items,
     reasons: describe(items, ctx, style, mode, anchor),
     score: s,
@@ -193,19 +193,26 @@ function finish(style: Style, mainId: string, items: LookItem[], ctx: StylistCtx
   };
 }
 
-/** Стили образа по приоритету. «Для вас»: от самого близкого человеку. «Что-то новое»: на 2 шага от главного, затем дальше, затем на 1 шаг. */
+/** Устойчивое «случайное» число 0..1 из строки: одна и та же вещь всегда даёт один порядок, разные вещи разный */
+function hash01(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+/** Стили образа по приоритету.
+ *  «Для вас»: от самого близкого человеку.
+ *  «Что-то новое»: любой стиль вещи, кроме двух главных стилей человека; чем дальше от привычного, тем раньше,
+ *  но с примесью устойчивого случайного числа, чтобы разные вещи получали разные необычные стили. */
 function styleOrder(main: Item, ctx: StylistCtx, mode: LookMode): Style[] {
   const p = ctx.profile;
   if (!p) return [...main.styles];
-  if (mode === "for-you") return [...main.styles].sort((a, b) => p.styles[b] - p.styles[a]);
-  // сначала на 2 шага, затем на 1, затем на 3. Совсем противоположные (4 шага, деловой ↔ спорт) не берём
-  const rank = (s: Style) => {
-    const d = distance(s, p.main);
-    return d === 2 ? 0 : d === 1 ? 1 : d === 3 ? 2 : d === 0 ? 4 : 5;
-  };
-  const sorted = [...main.styles].sort((a, b) => rank(a) - rank(b) || p.styles[a] - p.styles[b]);
-  const usable = sorted.filter((s) => rank(s) < 5);
-  return usable.length ? usable : sorted;
+  if (mode === "for-you") return [...main.styles].sort((a, b) => effectiveShare(b, p) - effectiveShare(a, p));
+  const top2 = [...STYLES].sort((a, b) => p.styles[b] - p.styles[a]).slice(0, 2);
+  const key = (s: Style) => 0.6 * effectiveShare(s, p) + 0.4 * hash01(main.id + s);
+  const novel = main.styles.filter((s) => !top2.includes(s)).sort((a, b) => key(a) - key(b));
+  // если вещь умеет только привычные стили, остаются они (образ всё равно соберётся из других вещей)
+  return novel.length ? novel : [...main.styles].sort((a, b) => key(a) - key(b));
 }
 
 /** Несколько образов к вещи: по одному на стиль, лучшие сначала. */
@@ -276,13 +283,7 @@ function buildOnce(mainId: string, ctx: StylistCtx, mode: LookMode): Look[] {
   }
   // «Для вас»: лучшие по оценке первыми. «Что-то новое»: сохраняем порядок стилей (ближе к 2 шагам первыми)
   const top = (mode === "new" && ctx.profile ? looks : looks.sort((a, b) => b.score - a.score)).slice(0, MAX_LOOKS);
-  // одинаковые стили различаем номером: «На каждый день», «На каждый день · 2»
-  const seen = new Map<string, number>();
-  for (const l of top) {
-    const n = (seen.get(l.title) ?? 0) + 1;
-    seen.set(l.title, n);
-    if (n > 1) l.title = `${l.title} · ${n}`;
-  }
+  top.forEach((l, i) => (l.title = `Образ ${i + 1}`));
   return top;
 }
 

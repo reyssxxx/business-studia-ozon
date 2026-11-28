@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { byId } from "../data/catalog";
 import { useStore } from "../store";
 import { BottomBar, Button, Header, rub, Sparkle } from "../components/ui";
-import { LookItems, LookReasons, LookSwitcher, ModeSwitch, ProfileChip, lookPrice, sizeOf, useLooks } from "../components/LookEditor";
+import { LookItems, LookReasons, LookSwitcher, ModeSwitch, lookPrice, sizeOf, useLooks } from "../components/LookEditor";
 import type { Look as LookT } from "../lib/stylist";
 import { track } from "../lib/analytics";
 
@@ -52,7 +52,6 @@ export default function Look({ id }: { id: string }) {
       <Header title="Собрать образ" />
       <div className="px-4 pt-2">
         <ModeSwitch />
-        <ProfileChip />
         <LookSwitcher looks={looks} idx={idx} onSelect={setIdx} />
         {results[id] ? (
           <div className="relative aspect-[3/4] overflow-hidden rounded-2xl bg-bg2">
