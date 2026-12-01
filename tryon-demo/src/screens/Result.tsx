@@ -209,7 +209,14 @@ export default function Result({ id }: { id: string }) {
 
   return (
     <div className="pb-6">
-      <Header title={st.k === "loading" ? "Примеряем…" : "Ваша примерка"} />
+      <Header
+        title={st.k === "loading" ? "Примеряем…" : "Ваша примерка"}
+        right={
+          <button onClick={() => setSheet(true)} className="px-3 text-[14px] font-semibold text-blue">
+            Сменить фото
+          </button>
+        }
+      />
       <div className="px-4 pt-2">
         {st.k === "loading" && (
           <>

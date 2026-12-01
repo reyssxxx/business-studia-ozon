@@ -13,5 +13,6 @@ function pick(map: Record<string, string>, dir: string, names: string[]): { url:
 }
 
 export const garmentImage = (id: string) => pick(garments, "garments", [id]);
-/** g: пол, h: рост 0..2, b: комплекция 0..2. Фото-аватары различаются комплекцией. */
-export const avatarImage = (g: string, h: number, b: number) => pick(avatars, "avatars", [`${g}-${b}`, `${g}-${h}-${b}`]);
+/** g: пол, h: рост 0..2, b: комплекция 0..4. Фото-аватары различаются комплекцией. */
+/** t: типаж (0 или 1): второй лежит в файлах с суффиксом b. */
+export const avatarImage = (g: string, h: number, b: number, t = 0) => pick(avatars, "avatars", [...(t ? [`${g}-${b}b`] : []), `${g}-${b}`, `${g}-${h}-${b}`]);

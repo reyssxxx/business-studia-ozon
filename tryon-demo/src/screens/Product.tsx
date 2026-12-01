@@ -85,6 +85,11 @@ export default function Product({ id }: { id: string }) {
             <Sparkle size={16} /> {tried ? "Смотреть примерку" : "Примерить на себе"}
           </Button>
           <p className="mt-1.5 text-[13px] text-mute">{tried ? "Сравнение до и после" : "По фото или на аватаре"}</p>
+          {person && (
+            <button onClick={() => setSheet(true)} className="mt-1 text-[13px] font-semibold text-blue">
+              Сменить фото или параметры
+            </button>
+          )}
         </div>
       )}
 

@@ -73,6 +73,9 @@ export function recommendSize(item: Item, body: Body): SizeAdvice | null {
 export function avatarFor(b: Body): string {
   const h = b.height < 168 ? 0 : b.height <= 180 ? 1 : 2;
   const bmi = b.weight / (b.height / 100) ** 2;
-  const k = bmi < 21 ? 0 : bmi <= 26 ? 1 : 2;
-  return avatarImage(b.gender, h, k).url;
+  // пять фото-моделей на пол: ИМТ до 19,5 / до 22 / до 25,5 / до 29 / выше
+  const k = bmi < 19.5 ? 0 : bmi < 22 ? 1 : bmi < 25.5 ? 2 : bmi < 29 ? 3 : 4;
+  // два типажа на каждую ступень: выше среднего роста показываем второй
+  const t = b.height >= (b.gender === "m" ? 178 : 166) ? 1 : 0;
+  return avatarImage(b.gender, h, k, t).url;
 }
