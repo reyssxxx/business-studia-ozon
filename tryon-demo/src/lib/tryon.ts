@@ -2,7 +2,7 @@
 import type { Item } from "../data/catalog";
 import { mockComposite, urlToDataUrl } from "./image";
 import { track } from "./analytics";
-import { lock, paidToken } from "./paid";
+import { lock, paidOpen, paidToken } from "./paid";
 
 export interface TryOnResult {
   image: string;
@@ -54,7 +54,7 @@ function personKey(person: string): string {
 
 /** Один и тот же запрос не уходит дважды: повторный вызов ждёт первый или берёт из кэша вкладки. */
 export function tryOn(opts: TryOnOptions): Promise<TryOnResult> {
-  const key = personKey(opts.person) + "|" + (opts.items ?? [opts.item]).map((i) => i.id).sort().join("+") + (paidToken() ? "|paid" : "");
+  const key = personKey(opts.person) + "|" + (opts.items ?? [opts.item]).map((i) => i.id).sort().join("+") + (paidToken() || paidOpen() ? "|paid" : "");
   const hit = cache.get(key);
   if (hit) return Promise.resolve({ ...hit, source: hit.source === "mock" ? "mock" : "cache", ms: 0 });
   let p = inflight.get(key);
@@ -82,7 +82,7 @@ async function run({ person, item, items, timeoutMs, accessCode, mode, cacheable
     const r = await fetch("/api/tryon", {
       method: "POST",
       headers: { "content-type": "application/json", ...(accessCode ? { "x-demo-code": accessCode } : {}), ...(token ? { "x-paid-token": token } : {}) },
-      body: JSON.stringify({ personImage: person, garments, mode: token ? "paid" : "free", cacheable: !!cacheable }),
+      body: JSON.stringify({ personImage: person, garments, mode: token || paidOpen() ? "paid" : "free", cacheable: !!cacheable }),
       signal: ctrl.signal,
     });
     data = await r.json().catch(() => ({ ok: false, error: `Ошибка ${r.status}` }));

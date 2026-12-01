@@ -27,12 +27,25 @@ function set(next: PaidState) {
   subs.forEach((f) => f());
 }
 
+// Открытый режим (PAID_FOR_ALL на сервере): платная генерация у всех, пароль не нужен
+let open = false;
+fetch("/api/tryon")
+  .then((r) => r.json())
+  .then((d: { paid?: { open?: boolean } }) => {
+    if (!!d.paid?.open !== open) {
+      open = !!d.paid?.open;
+      subs.forEach((f) => f());
+    }
+  })
+  .catch(() => {});
+export const paidOpen = () => open;
+
 const valid = (s: PaidState) => !!s.token && s.expiresAt > Date.now();
 // Токен истёк: тихо возвращаемся в бесплатный режим
 if (state.token && !valid(state)) state = { token: null, expiresAt: 0, on: false, expired: true };
 arm();
 
-export function usePaid(): PaidState & { active: boolean } {
+export function usePaid(): PaidState & { active: boolean; open: boolean } {
   const s = useSyncExternalStore(
     (f) => {
       subs.add(f);
@@ -40,7 +53,14 @@ export function usePaid(): PaidState & { active: boolean } {
     },
     () => state,
   );
-  return { ...s, active: valid(s) && s.on };
+  const o = useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => open,
+  );
+  return { ...s, open: o, active: o || (valid(s) && s.on) };
 }
 
 /** Токен для запроса, если платный режим включён и не истёк */

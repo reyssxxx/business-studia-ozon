@@ -35,8 +35,9 @@ export default function PaidControl() {
         <span className="font-semibold text-ink">Платные генерации</span>
         <span className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${p.active ? "bg-[#fff1d6] text-[#8a5a00]" : "bg-bg2 text-mute"}`}>{p.active ? "Gemini включён" : "Бесплатный режим"}</span>
       </div>
-      {enabled === false && <div className="mt-2 text-[12px] text-mute">На сервере платный режим выключен или не настроен.</div>}
-      {enabled !== false && !loggedIn && (
+      {p.open && <div className="mt-2 text-[12px] text-mute">Платный режим включён для всех на сервере (демо по QR), пароль не нужен.</div>}
+      {!p.open && enabled === false && <div className="mt-2 text-[12px] text-mute">На сервере платный режим выключен или не настроен.</div>}
+      {!p.open && enabled !== false && !loggedIn && (
         <div className="mt-2">
           <div className="flex gap-2">
             <input
@@ -57,7 +58,7 @@ export default function PaidControl() {
           <div className="mt-1 text-[12px] text-mute">Пароль включает Gemini: образ целиком одним фото, лучшее качество. Без него работает бесплатная нейросеть.</div>
         </div>
       )}
-      {loggedIn && (
+      {!p.open && loggedIn && (
         <div className="mt-2">
           <div className="flex gap-1 rounded-xl bg-bg2 p-1 text-[13px] font-semibold">
             {[false, true].map((on) => (

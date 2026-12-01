@@ -8,7 +8,7 @@
 //   paid  (только с токеном из /api/unlock): Gemini через OpenRouter, образ целиком за один запрос; если не вышло, бесплатный режим.
 // Фото покупателя нигде не сохраняется: приходит в теле запроса и сразу уходит в модель.
 import { cacheGet, cacheKey, cachePut } from "./cache.js";
-import { clientIp, paidEnabled, ttlHours, verifyToken } from "./auth.js";
+import { clientIp, paidEnabled, paidForAll, ttlHours, verifyToken } from "./auth.js";
 import { fal } from "./providers/fal.js";
 import { hf } from "./providers/hf.js";
 import { openrouter } from "./providers/openrouter.js";
@@ -32,7 +32,7 @@ export interface TryOnResponse {
   downgraded?: Downgrade;
   ms?: number;
   error?: string;
-  paid?: { enabled: boolean; ttlHours: number };
+  paid?: { enabled: boolean; open: boolean; ttlHours: number };
 }
 
 const FREE: Record<Exclude<ProviderId, "mock" | "openrouter">, Provider> = { fal, hf, pollinations };
@@ -171,7 +171,7 @@ async function runFree(o: OutfitInput, env: Env): Promise<{ image: string; provi
 // ---------- обработчик ----------
 export async function handleTryOn(req: Request, env: Env): Promise<Response> {
   const free = pickProvider(env);
-  if (req.method === "GET") return json({ ok: true, provider: free, paid: { enabled: paidEnabled(env), ttlHours: ttlHours(env) } });
+  if (req.method === "GET") return json({ ok: true, provider: free, paid: { enabled: paidEnabled(env) || paidForAll(env), open: paidForAll(env), ttlHours: ttlHours(env) } });
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
 
   if (env.DEMO_ACCESS_CODE && req.headers.get("x-demo-code") !== env.DEMO_ACCESS_CODE) {
@@ -196,11 +196,12 @@ export async function handleTryOn(req: Request, env: Env): Promise<Response> {
   const token = req.headers.get("x-paid-token");
   let mode: Mode = "free";
   let downgraded: Downgrade | undefined;
-  if (body.mode === "paid") {
-    if (!paidEnabled(env)) downgraded = "paid_disabled";
-    else if (!verifyToken(token, env)) downgraded = "no_token";
+  const open = paidForAll(env); // демо по QR: платный режим у всех, пароль не нужен
+  if (open || body.mode === "paid") {
+    if (!open && !paidEnabled(env)) downgraded = "paid_disabled";
+    else if (!open && !verifyToken(token, env)) downgraded = "no_token";
     else if (!paidBudgetLeft(env)) downgraded = "budget";
-    else if (!paidRateOk(token!, env)) downgraded = "rate";
+    else if (!paidRateOk(open ? clientIp(req) : token!, env)) downgraded = "rate";
     else mode = "paid";
   }
 

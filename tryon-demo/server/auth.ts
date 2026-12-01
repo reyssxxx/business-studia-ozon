@@ -2,12 +2,17 @@
 // Проверяет сервер, поэтому подменить режим в браузере нельзя.
 //   POST /api/unlock { password } → { ok, token, expiresAt }   токен = «срок.подпись», подпись HMAC-SHA256 от срока
 //   GET  /api/unlock              → { enabled, ttlHours }       настроен ли платный режим
-// Переменные: PAID_PASSWORD, AUTH_SECRET (32+ случайных символа), PAID_TTL_HOURS (по умолчанию 12), PAID_ENABLED=false (выключатель).
+// Переменные: PAID_FOR_ALL=true (платный режим у всех, без пароля), PAID_PASSWORD, AUTH_SECRET (32+ случайных символа), PAID_TTL_HOURS (по умолчанию 12), PAID_ENABLED=false (выключатель).
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { Env } from "./providers/types.js";
 
 export function paidEnabled(env: Env): boolean {
   return env.PAID_ENABLED !== "false" && !!env.PAID_PASSWORD && (env.AUTH_SECRET ?? "").length >= 16;
+}
+
+/** Открытый режим для демо по QR: платная генерация у всех без пароля. Деньги ограничены суточным бюджетом, лимитом на адрес и лимитом на ключе. */
+export function paidForAll(env: Env): boolean {
+  return env.PAID_FOR_ALL === "true" && env.PAID_ENABLED !== "false";
 }
 
 export const ttlHours = (env: Env) => Number(env.PAID_TTL_HOURS || 12);
