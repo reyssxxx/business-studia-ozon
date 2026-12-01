@@ -282,7 +282,6 @@ export default function Result({ id }: { id: string }) {
               <div className="relative">
                 <BeforeAfter before={person.image} after={base} preview={baseIsMock} />
                 {baseIsMock && <p className="mt-2 text-center text-[13px] text-ink2">Посадка одежды условная</p>}
-                {st.gmode && <ModelBadge paid={st.gmode === "paid"} />}
                 {look.k === "ready" && (
                   <button
                     onPointerDown={(e) => e.stopPropagation()}
@@ -330,7 +329,6 @@ export default function Result({ id }: { id: string }) {
                       </button>
                     </div>
                   )}
-                  {look.gmode && <ModelBadge paid={look.gmode === "paid"} />}
                   <LookReasons look={current} />
                   {look.k === "ready" && second && !look.degraded && <RateGeneration target="look" item={id} imageKey={`${current.id}:${look.image.length}`} className="mt-2" />}
                   </div>
@@ -425,16 +423,6 @@ export default function Result({ id }: { id: string }) {
         )}
 
       {sheet && <TryOnSheet item={item} onClose={() => setSheet(false)} onStart={() => setSheet(false)} />}
-    </div>
-  );
-}
-
-/** Чем сделано фото: платный режим нельзя включить и забыть */
-function ModelBadge({ paid }: { paid: boolean }) {
-  if (!paid) return null; // про бесплатную нейросеть покупателю не пишем
-  return (
-    <div className="mt-2 flex justify-center">
-      <span className="rounded-full bg-[#fff1d6] px-2.5 py-1 text-[12px] font-semibold text-[#8a5a00]">Gemini · платно</span>
     </div>
   );
 }
