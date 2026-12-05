@@ -114,6 +114,11 @@ export default function Analytics() {
         )}
       </div>
       <div className="mt-2 rounded-2xl bg-bg2 p-4">
+        <div className="text-[12px] text-mute">Градус образа, 1–100</div>
+        <div className="mt-1 text-[22px] font-bold">{m.boldAvg ?? "–"}</div>
+        <div className="text-[11px] text-mute">Средний выставленный на шкале. С образами в корзине: {m.boldAddAvg ?? "–"}.</div>
+      </div>
+      <div className="mt-2 rounded-2xl bg-bg2 p-4">
         <div className="text-[12px] text-mute">Сумма корзин</div>
         <div className="mt-1 text-[22px] font-bold">{rub(m.cartSum)}</div>
       </div>

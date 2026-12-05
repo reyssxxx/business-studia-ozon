@@ -13,6 +13,8 @@ import { fallback, tryOn, TryOnError } from "../lib/tryon";
 import { track } from "../lib/analytics";
 import RateGeneration from "../components/RateGeneration";
 import { usePaid } from "../lib/paid";
+import ShareCard from "../components/ShareCard";
+import type { CardInput } from "../lib/shareCard";
 
 type State = { k: "loading" } | { k: "done"; source: string; gmode?: "free" | "paid" } | { k: "error"; err: TryOnError };
 type LookState = { k: "idle" } | { k: "loading" } | { k: "ready"; image: string; preview: boolean; degraded?: string; gmode?: "free" | "paid" } | { k: "error" };
@@ -33,6 +35,7 @@ export default function Result({ id }: { id: string }) {
   const { person, results, setResult, settings, body, addToCart, showToast, tab, lookOff, setLookOff, lookSkips, noteLook } = useStore();
   const [st, setSt] = useState<State>(results[id] ? { k: "done", source: "cache" } : { k: "loading" });
   const [sheet, setSheet] = useState(false);
+  const [card, setCard] = useState<CardInput | null>(null);
   const paid = usePaid().active;
   const advice = recommendSize(item, body);
   const base = results[id];
@@ -175,26 +178,13 @@ export default function Result({ id }: { id: string }) {
   const mainSize = advice?.size ?? item.sizes[0];
   const shortName = item.title.split(/[\s-]/)[0].toLowerCase();
 
-  // «Показать другу»: системное меню «Поделиться», а где его нет, сохраняем картинку
-  const share = async (image: string) => {
-    track({ type: "share", item: id });
-    try {
-      const blob = await (await fetch(image)).blob();
-      const file = new File([blob], "primerka.jpg", { type: blob.type || "image/jpeg" });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: item.title, text: "Как тебе? Примерка на Ozon" });
-        return;
-      }
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "primerka.jpg";
-      a.click();
-      URL.revokeObjectURL(a.href);
-      showToast("Картинка сохранена, можно отправить другу");
-    } catch {
-      /* покупатель закрыл меню «Поделиться» */
-    }
-  };
+  // «Поделиться»: собираем карточку для соцсетей (фото, название, цена, пометка про нейросеть)
+  const shareCard = (image: string, asLook: boolean) =>
+    setCard(
+      asLook && current
+        ? { photo: image, kicker: "Мой образ", title: item.title, price: lookTotal, items: current.items.map((x) => ({ title: x.item.title, image: x.item.image })) }
+        : { photo: image, kicker: "Примерка на Ozon", title: item.title, price: cardPrice(item.price) },
+    );
 
   const addMain = () => {
     addToCart({ id, size: mainSize, source: "tryon" });
@@ -202,7 +192,7 @@ export default function Result({ id }: { id: string }) {
   };
   const addLook = () => {
     lookItems.forEach((it) => addToCart({ id: it.id, size: sizeOf(it, body), source: it.id === id ? "tryon" : "look" }));
-    track({ type: "look_add", item: id, price: lookTotal, lookMode: current?.mode });
+    track({ type: "look_add", item: id, price: lookTotal, lookMode: current?.mode, bold: current?.mode === "new" ? ctx.bold : undefined });
     showToast(`Образ в корзине · ${rub(lookTotal)}`);
     tab({ name: "cart" });
   };
@@ -307,10 +297,10 @@ export default function Result({ id }: { id: string }) {
             {slide === 1 && current && (
               <>
                 <ModeSwitch />
-                        <LookSwitcher looks={looks} idx={lookIdx} onSelect={setLookIdx} />
                 {look.k === "ready" ? (
                   <div className="fade">
                   <BeforeAfter before={person.image} after={look.image} label={look.degraded ? "Основная вещь" : "Образ на вас"} preview={look.preview} />
+                  <div className="mt-2"><LookSwitcher looks={looks} idx={lookIdx} onSelect={setLookIdx} /></div>
                   {look.degraded && second && (
                     <div className="mt-2 rounded-xl bg-[#fff6e0] p-3 text-[13px] leading-snug text-[#7a5600]">
                       <div className="font-semibold">Фото образа пока не получилось</div>
@@ -330,6 +320,11 @@ export default function Result({ id }: { id: string }) {
                     </div>
                   )}
                   <LookReasons look={current} />
+                  {look.k === "ready" && (
+                    <Button variant="white" size="md" className="mt-2 w-full" onClick={() => shareCard(look.image, true)}>
+                      Поделиться образом
+                    </Button>
+                  )}
                   {look.k === "ready" && second && !look.degraded && <RateGeneration target="look" item={id} imageKey={`${current.id}:${look.image.length}`} className="mt-2" />}
                   </div>
                 ) : look.k === "error" ? (
@@ -399,7 +394,7 @@ export default function Result({ id }: { id: string }) {
                   <Button variant="white" size="md" className="!px-2 !text-[13px]" onClick={() => tab({ name: "catalog" })}>
                     Другие вещи
                   </Button>
-                  <Button variant="white" size="md" className="!px-2 !text-[13px]" onClick={() => share(base)}>
+                  <Button variant="white" size="md" className="!px-2 !text-[13px]" onClick={() => shareCard(base, false)}>
                     Поделиться
                   </Button>
                 </div>
@@ -422,6 +417,7 @@ export default function Result({ id }: { id: string }) {
           </BottomBar>
         )}
 
+      {card && <ShareCard card={card} itemId={id} onClose={() => setCard(null)} />}
       {sheet && <TryOnSheet item={item} onClose={() => setSheet(false)} onStart={() => setSheet(false)} />}
     </div>
   );

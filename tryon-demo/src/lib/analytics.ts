@@ -14,6 +14,7 @@ export type EventType =
   | "look_off" // покупатель отключил автоподбор образов
   | "look_switch" // переключил образ
   | "mode_new" // открыл «Что-то новое»
+  | "bold_set" // выставил «градус образа»
   | "look_edit" // заменил, убрал или добавил вещь в образе
   | "gen" // одна картинка от нейросети (cached: взята из кэша, бесплатно)
   | "vote_up" // «похоже на правду»
@@ -40,6 +41,8 @@ export interface Ev {
   costUsd?: number;
   /** из какого режима образ добавили в корзину */
   lookMode?: "for-you" | "new";
+  /** «градус образа» 1–100: выставленный или с которым добавили образ в корзину */
+  bold?: number;
   /** что оценивали: примерку одной вещи или образ целиком */
   target?: "tryon" | "look";
   /** причина дизлайка */
@@ -73,6 +76,8 @@ export function useEvents(): Ev[] {
 }
 
 export interface Metrics {
+  boldAvg: number | null; // средний выставленный «градус образа»
+  boldAddAvg: number | null; // средний градус образов, добавленных в корзину
   views: number;
   tryons: number;
   tryonShare: number; // доля просмотров карточки с примеркой
@@ -95,6 +100,12 @@ export interface Metrics {
   lookRate: number; // добрали образ на 100 примеривших
   avgMs: number;
   cartSum: number;
+}
+
+/** среднее по заданным значениям, null если их нет */
+function average(xs: (number | undefined)[]): number | null {
+  const v = xs.filter((x): x is number => x !== undefined);
+  return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
 }
 
 export function computeMetrics(ev: Ev[]): Metrics {
@@ -131,6 +142,8 @@ export function computeMetrics(ev: Ev[]): Metrics {
     },
     newOpened: count("mode_new"),
     newAdds: count("look_add", (e) => e.lookMode === "new"),
+    boldAvg: average(ev.filter((e) => e.type === "bold_set").map((e) => e.bold)),
+    boldAddAvg: average(ev.filter((e) => e.type === "look_add").map((e) => e.bold)),
     lookShown: count("look_ready"),
     lookViews: count("look_view"),
     lookAdds,

@@ -1,5 +1,5 @@
 // Редактор образа: несколько образов на выбор, замена, удаление и добавление вещей, учёт гардероба.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { SLOT_LABEL, type Item, type Slot } from "../data/catalog";
 import { useStore } from "../store";
 import { addableSlots, alternatives, buildLooks, currentSeason, editLook, type Look, type StylistCtx } from "../lib/stylist";
@@ -10,14 +10,14 @@ import { buildProfile } from "../lib/profile";
 
 /** Контекст стилиста: фигура, гардероб, профиль стиля и режим («Для вас» / «Что-то новое») */
 export function useStylistCtx(): StylistCtx {
-  const { body, wardrobe, person, styleOverride, lookMode } = useStore();
+  const { body, wardrobe, person, styleOverride, lookMode, bold } = useStore();
   const events = useEvents();
   // действия в сессии берём на момент открытия экрана: образ не должен меняться на глазах во время генерации
   const [seen] = useState(events);
   return useMemo(() => {
     const profile = buildProfile({ photo: person?.style, wardrobe, events: seen, override: styleOverride });
-    return { gender: body.gender, owned: new Set(wardrobe.map((w) => w.id)), now: currentSeason(), profile, mode: lookMode };
-  }, [body.gender, wardrobe, person?.style, styleOverride, lookMode, seen]);
+    return { gender: body.gender, owned: new Set(wardrobe.map((w) => w.id)), now: currentSeason(), profile, mode: lookMode, bold };
+  }, [body.gender, wardrobe, person?.style, styleOverride, lookMode, bold, seen]);
 }
 
 /** Образы к вещи и правки покупателя. Правки живут, пока открыт экран. */
@@ -246,6 +246,7 @@ export function ModeSwitch() {
     if (m === "new") track({ type: "mode_new" });
   };
   return (
+    <>
     <div className="mb-2 flex rounded-xl bg-bg2 p-1 text-[14px] font-semibold" role="tablist" aria-label="Режим подбора образов">
       <button role="tab" aria-selected={lookMode === "for-you"} onClick={() => set("for-you")} className={`flex-1 rounded-[10px] px-2 py-2 transition ${lookMode === "for-you" ? "bg-white text-ink shadow-sm" : "text-mute"}`}>
         Для вас
@@ -255,6 +256,65 @@ export function ModeSwitch() {
           <Sparkle size={13} /> Что-то новое
         </span>
       </button>
+    </div>
+    {lookMode === "new" && <BoldScale />}
+    </>
+  );
+}
+
+const BOLD_ZONES = [
+  { to: 25, label: "Спокойно", hint: "Почти как обычно, с лёгкой переменой" },
+  { to: 50, label: "Свежо", hint: "Заметно новое, но привычное" },
+  { to: 80, label: "Смело", hint: "Другой стиль и более яркие вещи" },
+  { to: 100, label: "Эксперимент", hint: "Максимально далеко от привычного" },
+];
+
+/** «Градус образа»: шкала 1–100. Образы пересобираются, когда палец отпущен, а не на каждом шаге. */
+function BoldScale() {
+  const { bold, setBold } = useStore();
+  const [draft, setDraft] = useState(bold);
+  useEffect(() => setDraft(bold), [bold]);
+  const zone = BOLD_ZONES.find((z) => draft <= z.to) ?? BOLD_ZONES[BOLD_ZONES.length - 1];
+  const commit = (v: number) => {
+    setDraft(v);
+    if (v === bold) return;
+    setBold(v);
+    track({ type: "bold_set", bold: v });
+  };
+  const release = (e: { currentTarget: HTMLInputElement }) => commit(Number(e.currentTarget.value));
+  return (
+    <div className="rise mb-2 rounded-2xl bg-ai-soft px-3.5 pt-3 pb-2">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[12px] text-ink2">Градус образа</div>
+          <div className="text-[15px] font-bold text-ink">{zone.label}</div>
+          <div className="truncate text-[12px] text-mute">{zone.hint}</div>
+        </div>
+        <div className="ai-text text-[38px] leading-none font-extrabold tabular-nums">{draft}</div>
+      </div>
+      <input
+        type="range"
+        min={1}
+        max={100}
+        value={draft}
+        onChange={(e) => setDraft(Number(e.target.value))}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onKeyUp={release}
+        onBlur={release}
+        className="bold-range mt-1"
+        style={{ "--fill": `${((draft - 1) / 99) * 100}%` } as CSSProperties}
+        aria-label="Градус образа от 1 до 100"
+        aria-valuetext={`${draft}, ${zone.label}`}
+      />
+      <div className="flex justify-between text-[11px] text-mute">
+        <button onClick={() => commit(1)} className="py-1 pr-3">
+          привычнее
+        </button>
+        <button onClick={() => commit(100)} className="py-1 pl-3">
+          необычнее
+        </button>
+      </div>
     </div>
   );
 }

@@ -78,7 +78,7 @@ export default function Look({ id }: { id: string }) {
           className="w-full"
           onClick={() => {
             buy.forEach((x) => addToCart({ id: x.item.id, size: sizeOf(x.item, body), source: x.item.id === id ? (results[id] ? "tryon" : "product") : "look" }));
-            track({ type: "look_add", item: id, price: total, lookMode: look.mode });
+            track({ type: "look_add", item: id, price: total, lookMode: look.mode, bold: look.mode === "new" ? ctx.bold : undefined });
             showToast(`Образ в корзине · ${rub(total)}`);
             tab({ name: "cart" });
           }}

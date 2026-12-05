@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import type { Body } from "./lib/size";
 import { load, save } from "./lib/storage";
 import { byId } from "./data/catalog";
+import { DEFAULT_BOLD } from "./lib/stylist";
 import { personaById, type Owned, type PersonaId } from "./data/personas";
 import type { PhotoStyle, StyleShares } from "./lib/profile";
 import { track, type Reason } from "./lib/analytics";
@@ -84,6 +85,9 @@ interface Store {
   setStyleOverride: (s: StyleShares | null) => void;
   lookMode: LookMode;
   setLookMode: (m: LookMode) => void;
+  /** «градус образа» 1–100 в режиме «Что-то новое» */
+  bold: number;
+  setBold: (v: number) => void;
   /** оценки сгенерированных картинок за сессию: ключ «что:вещь:картинка» */
   ratings: Record<string, Rating>;
   rate: (key: string, r: Rating) => void;
@@ -142,6 +146,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const rate = useCallback((key: string, r: Rating) => setRatings((x) => ({ ...x, [key]: r })), []);
   const [lookMode, setLookModeState] = useState<LookMode>("for-you");
   const setLookMode = useCallback((m: LookMode) => setLookModeState(m), []);
+  const [bold, setBold] = useState(DEFAULT_BOLD);
   const setPersonStyle = useCallback((style: PhotoStyle) => setPerson((p) => (p ? { ...p, style } : p)), []);
   const [lookOff, setLookOffState] = useState<boolean>(() => load("tryon.lookOff", false));
   const [lookSkips, setLookSkips] = useState<number>(() => load("tryon.lookSkips", 0));
@@ -241,6 +246,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setStyleOverride,
       lookMode,
       setLookMode,
+      bold,
+      setBold,
       ratings,
       rate,
       lookOff,
@@ -248,7 +255,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       lookSkips,
       noteLook,
     }),
-    [stack, go, back, tab, cart, addToCart, removeFromCart, body, person, results, settings, toast, showToast, favs, toggleFav, wardrobe, toggleOwned, persona, setPersona, setPersonStyle, styleOverride, setStyleOverride, lookMode, setLookMode, ratings, rate, lookOff, setLookOff, lookSkips, noteLook],
+    [stack, go, back, tab, cart, addToCart, removeFromCart, body, person, results, settings, toast, showToast, favs, toggleFav, wardrobe, toggleOwned, persona, setPersona, setPersonStyle, styleOverride, setStyleOverride, lookMode, setLookMode, bold, ratings, rate, lookOff, setLookOff, lookSkips, noteLook],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

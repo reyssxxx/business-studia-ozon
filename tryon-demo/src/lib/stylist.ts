@@ -15,8 +15,10 @@
 // Персонализация (если у покупателя есть профиль стиля, см. profile.ts). Правила выше не меняются,
 // профиль только переставляет приоритеты внутри разрешённого:
 //   «Для вас»        вещи в стиле человека, его цвета и привычная цена идут первыми;
-//   «Что-то новое»   любой стиль, кроме двух главных стилей человека (в рамках тех, что умеет вещь). Последнее
-//                    обязательное место (обычно обувь) остаётся знакомым якорем, остальные берут непривычное.
+//   «Что-то новое»   любой стиль, кроме двух главных стилей человека (в рамках тех, что умеет вещь).
+//                    Шкала 1–100 («градус образа») задаёт, насколько далеко уходить: чем выше, тем дальше стиль
+//                    и вещи от привычных и тем охотнее берётся яркий акцент. До BOLD_NO_ANCHOR последнее
+//                    обязательное место (обычно обувь) остаётся знакомым якорем.
 // Названия стилей покупателю не показываются: образы называются «Образ 1, 2, 3».
 import { BOUGHT_TOGETHER, ITEMS, SEASON_LABEL, byId, type Item, type Season, type Slot, type Style } from "../data/catalog";
 import { STYLES, closeness, effectiveShare, type Profile } from "./profile";
@@ -52,9 +54,23 @@ export interface StylistCtx {
   /** профиль стиля покупателя; без него подбор нейтральный */
   profile?: Profile;
   mode?: LookMode;
+  /** «градус образа» 1–100, действует только в режиме «Что-то новое» */
+  bold?: number;
 }
 
 const MAX_LOOKS = 3;
+export const DEFAULT_BOLD = 50;
+/** выше этого градуса знакомой вещи в образе не оставляем */
+const BOLD_NO_ANCHOR = 80;
+/** выше этого градуса разрешён «смелый микс»: одна неожиданная вещь, не из стиля образа (пиджак с кроссовками, платье с бомбером) */
+const BOLD_DARING = 65;
+/** места, где контраст выглядит намеренным; низ (шорты к пиджаку) контрастом не считаем */
+const WILD_SLOTS: Slot[] = ["shoes", "outer", "top"];
+
+const isDaring = (ctx: StylistCtx) => ctx.mode === "new" && !!ctx.profile && (ctx.bold ?? DEFAULT_BOLD) > BOLD_DARING;
+
+/** градус 1–100 в долю 0..1 */
+const boldness = (ctx: StylistCtx) => (Math.min(100, Math.max(1, ctx.bold ?? DEFAULT_BOLD)) - 1) / 99;
 
 export function currentSeason(d = new Date()): Season {
   const m = d.getMonth();
@@ -73,10 +89,14 @@ export function compatible(items: Item[], ctx: StylistCtx, style?: Style): boole
   if (items.some((i) => i.gender && i.gender !== ctx.gender)) return false;
   if (seasonsOf(items).length === 0) return false;
   if (items.filter((i) => i.tone === "accent").length > 1) return false;
-  if (style && items.some((i) => !i.styles.includes(style))) return false;
+  const daring = isDaring(ctx);
+  const wild = style ? items.filter((i) => !i.styles.includes(style)) : [];
+  if (wild.length && (!daring || wild.length > 1 || wild.some((i) => !WILD_SLOTS.includes(i.slot)))) return false;
   // Деловая вещь (пиджак, оксфорды, брюки) не сочетается с совсем расслабленной: шорты, джоггеры, леггинсы, кепка.
   // Расслабленная вещь = ни «делового», ни «смарт» стиля у неё нет.
-  if (items.some((i) => i.styles.includes("formal")) && items.some((i) => !i.styles.includes("formal") && !i.styles.includes("smart"))) return false;
+  // Исключение «смелого микса»: одна расслабленная вещь на месте верха, верхней одежды или обуви.
+  const relaxed = items.filter((i) => !i.styles.includes("formal") && !i.styles.includes("smart"));
+  if (items.some((i) => i.styles.includes("formal")) && relaxed.length && !(daring && relaxed.length === 1 && WILD_SLOTS.includes(relaxed[0].slot))) return false;
   const slots = items.map((i) => i.slot);
   if (new Set(slots).size !== slots.length) return false;
   if (slots.includes("dress") && (slots.includes("top") || slots.includes("bottom"))) return false;
@@ -115,10 +135,12 @@ function personal(cand: Item, ctx: StylistCtx, role: Role, owned: boolean): numb
   const near = closeness(cand.styles, p);
   let s = 0;
   if (role === "novel") {
-    s += 3 * (1 - near); // чем дальше от привычного, тем интереснее
+    const t = boldness(ctx);
+    s += 4 * (near * (1 - t) + (1 - near) * t); // низкий градус тянет к привычному, высокий от него
     const everBought = [...ctx.owned].some((id) => byId(id)?.slot === cand.slot);
-    if (!everBought) s += 1.5; // категория, которую человек ещё не покупал
-    if (owned) s -= 3; // вещь из гардероба не новая
+    if (!everBought) s += 2 * t; // категория, которую человек ещё не покупал
+    if (owned) s -= 1 + 3 * t; // вещь из гардероба не новая
+    if (cand.tone === "accent") s += 5 * (t - 0.5); // спокойные образы без яркого, смелые охотнее с акцентом
   } else {
     s += 4 * near; // в стиле человека
     s += 1.0 * p.tones[cand.tone]; // в его цветах
@@ -160,7 +182,7 @@ function describe(items: LookItem[], ctx: StylistCtx, style?: Style, mode: LookM
     if (mode === "new" && !known) {
       reasons.push("Пока мало данных о вас: показываем разные образы");
     } else if (mode === "new") {
-      reasons.push("Необычное сочетание для вас");
+      reasons.push(style && its.some((i) => !i.styles.includes(style)) ? "Смелый микс: одна неожиданная вещь" : "Необычное сочетание для вас");
       // «знакомое» пишем, только если вещь правда привычна: есть в гардеробе или близка к стилю человека
       const a = anchor ? items.find((x) => x.item.id === anchor) : undefined;
       if (a && (a.owned || closeness(a.item.styles, p) >= 0.25)) reasons.push(`Знакомое: ${a.item.title.split(" ")[0].toLowerCase()}`);
@@ -202,17 +224,20 @@ function hash01(str: string): number {
 
 /** Стили образа по приоритету.
  *  «Для вас»: от самого близкого человеку.
- *  «Что-то новое»: любой стиль вещи, кроме двух главных стилей человека; чем дальше от привычного, тем раньше,
- *  но с примесью устойчивого случайного числа, чтобы разные вещи получали разные необычные стили. */
+ *  «Что-то новое»: любой стиль вещи, кроме двух главных стилей человека. Стили выстроены от близкого к далёкому,
+ *  первым идёт тот, что соответствует градусу, затем соседние. */
 function styleOrder(main: Item, ctx: StylistCtx, mode: LookMode): Style[] {
   const p = ctx.profile;
   if (!p) return [...main.styles];
   if (mode === "for-you") return [...main.styles].sort((a, b) => effectiveShare(b, p) - effectiveShare(a, p));
   const top2 = [...STYLES].sort((a, b) => p.styles[b] - p.styles[a]).slice(0, 2);
-  const key = (s: Style) => 0.6 * effectiveShare(s, p) + 0.4 * hash01(main.id + s);
-  const novel = main.styles.filter((s) => !top2.includes(s)).sort((a, b) => key(a) - key(b));
+  // при равной близости порядок устойчиво случайный, чтобы разные вещи получали разные стили
+  const nearFirst = (a: Style, b: Style) => effectiveShare(b, p) - effectiveShare(a, p) || hash01(main.id + a) - hash01(main.id + b);
+  const novel = main.styles.filter((s) => !top2.includes(s));
   // если вещь умеет только привычные стили, остаются они (образ всё равно соберётся из других вещей)
-  return novel.length ? novel : [...main.styles].sort((a, b) => key(a) - key(b));
+  const list = (novel.length ? novel : [...main.styles]).sort(nearFirst);
+  const target = boldness(ctx) * (list.length - 1);
+  return list.map((s, i) => ({ s, d: Math.abs(i - target) })).sort((a, b) => a.d - b.d).map((x) => x.s);
 }
 
 /** Несколько образов к вещи: по одному на стиль, лучшие сначала. */
@@ -220,11 +245,11 @@ export function buildLooks(mainId: string, ctx: StylistCtx): Look[] {
   const mode: LookMode = ctx.mode ?? "for-you";
   const looks = buildOnce(mainId, ctx, mode);
   if (mode !== "new") return looks;
-  // «Что-то новое» должно заметно отличаться от «Для вас»: минимум две другие вещи
+  // «Что-то новое» должно отличаться от «Для вас»: минимум две другие вещи, при низком градусе хватает одной
   const base = buildOnce(mainId, { ...ctx, mode: "for-you" }, "for-you")[0];
   if (!base) return looks;
   const baseIds = new Set(base.items.map((x) => x.item.id));
-  const different = looks.filter((l) => l.items.filter((x) => !baseIds.has(x.item.id)).length >= 2);
+  const different = looks.filter((l) => l.items.filter((x) => !baseIds.has(x.item.id)).length >= (boldness(ctx) < 0.33 ? 1 : 2));
   return different.length ? different : looks.slice(0, 1);
 }
 
@@ -247,14 +272,14 @@ function buildOnce(mainId: string, ctx: StylistCtx, mode: LookMode): Look[] {
     let ok = true;
     const steps = plan(main);
     // якорь: последнее обязательное место (обычно обувь) остаётся привычным
-    const anchorSlot = mode === "new" && ctx.profile ? [...steps].reverse().find((x) => x.required)?.slot : undefined;
+    const anchorSlot = mode === "new" && ctx.profile && (ctx.bold ?? DEFAULT_BOLD) <= BOLD_NO_ANCHOR ? [...steps].reverse().find((x) => x.required)?.slot : undefined;
     let anchor: string | undefined;
     for (const { slot, required } of steps) {
       // необязательную верхнюю одежду добавляем, только когда без неё холодно
       // в деловом образе пиджак обязателен по смыслу, поэтому добавляем его и летом
       if (!required && slot === "outer" && seasonsOf(items).includes("summer") && style !== "formal") continue;
       const best = ITEMS.filter((c) => c.slot === slot && c.id !== mainId && compatible([...items, c], ctx, style))
-        .map((c) => ({ c, s: score(c, items, main, ctx, used, penalty, mode === "new" && slot !== anchorSlot ? "novel" : "normal") }))
+        .map((c) => ({ c, s: score(c, items, main, ctx, used, penalty, mode === "new" && slot !== anchorSlot ? "novel" : "normal") + (isDaring(ctx) && !c.styles.includes(style) ? 4 * boldness(ctx) : 0) }))
         .sort((a, b) => b.s - a.s)[0];
       if (!best) {
         if (required) ok = false;
