@@ -3,7 +3,8 @@
 // Три правила запроса проверены тестами (scripts/test-gemini*.mjs):
 //   1. полностью убрать оригинальную одежду в тех местах, которые закрывают новые вещи (иначе юбка и платье надеваются поверх);
 //   2. под юбкой и платьем голые ноги;
-//   3. не добавлять вещей и аксессуаров, которых нет в списке (иначе дорисовывается кепка).
+//   3. не добавлять вещей и аксессуаров, которых нет в списке (иначе дорисовывается кепка);
+//   4. кадр как на исходном фото: если человек снят не в полный рост, тело не достраиваем, меняется только одежда.
 import { withKeys } from "../keys.js";
 import { ProviderError, urlToDataUri, type Env, type GenResult, type Garment, type OutfitInput, type Slot } from "./types.js";
 
@@ -42,7 +43,9 @@ export function buildPrompt(garments: Garment[]): string {
   const cap = slots.includes("hat");
   const bag = slots.includes("bag");
   parts.push((cap ? "The cap or hat is worn on the head. " : "") + (bag ? "The bag is carried naturally in the hand. " : "") + "Do not add any clothing or accessories that are not in the list: the person wears no hat and carries no bag unless one is listed.");
-  parts.push("Each garment must keep its exact color, pattern and cut. Keep the person's face, hair, skin, body shape, pose and the plain background exactly the same. Full body visible from head to feet, photorealistic, same framing and aspect ratio as image 1.");
+  parts.push("Each garment must keep its exact color, pattern and cut. Keep the person's face, hair, skin, body shape, pose and the background exactly the same. Photorealistic.");
+  // Правило 4: фото не в полный рост не достраиваем. Раньше просили «полный рост», и модель дорисовывала ноги
+  parts.push("Keep exactly the same framing, crop and aspect ratio as image 1: change ONLY the clothing. Never extend, zoom out or outpaint the photo. If the person is not shown in full height, do NOT draw any missing body parts (legs, feet, arms, top of the head): whatever is outside the frame in image 1 stays outside. If a garment sits on a part of the body that is not visible (for example shoes when the feet are cut off), show only the visible part of it or leave it out.");
   return parts.join(" ");
 }
 

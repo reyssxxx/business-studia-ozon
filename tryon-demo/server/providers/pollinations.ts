@@ -18,7 +18,8 @@ function prompt(b: TryOnInput): string {
   return [
     "Image 1 is a photo of a person. Image 2 is a photo of a garment.",
     `Edit image 1: dress the person in the garment from image 2 ${WHAT[b.category]}${b.description ? ` (${b.description})` : ""}.`,
-    "Keep the person's face, hair, skin, body shape, pose, other clothing and the plain background exactly the same.",
+    "Keep the person's face, hair, skin, body shape, pose, other clothing and the background exactly the same.",
+    "Keep exactly the same framing, crop and aspect ratio as image 1: change only the clothing. Never extend or outpaint the photo and never draw body parts that are outside the frame.",
     "The garment must keep its exact color, pattern and cut, fit naturally with realistic folds and shadows. Photorealistic.",
   ].join(" ");
 }
